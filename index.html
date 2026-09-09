@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twelve Powers — a completeness linter for anything you build</title>
+<meta name="description" content="Score any build, spec, or repo against twelve powers a whole system needs. The missing powers become the next-build roadmap. Pure client-side, mutation-tested.">
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2430; --line:#2d3644;
+    --ink:#e6edf3; --dim:#8b98a5; --accent:#d2a8ff; --good:#3fb950;
+    --warn:#d29922; --bad:#f85149; --chip:#21262d; --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,Segoe UI,Roboto,sans-serif;padding:0 0 4rem}
+  .wrap{max-width:880px;margin:0 auto;padding:0 1.25rem}
+  header{padding:3.5rem 0 2rem;border-bottom:1px solid var(--line)}
+  h1{font-size:2rem}
+  .sub{color:var(--dim);margin-top:.5rem;max-width:46rem}
+  h2{font-size:1.2rem;margin:2.2rem 0 .9rem}
+  .q{display:grid;grid-template-columns:1fr auto;gap:.6rem 1rem;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;margin:.45rem 0}
+  .q b{font:700 .85rem var(--mono);letter-spacing:.05em;color:var(--accent)}
+  .q p{color:var(--dim);font-size:.9rem}
+  .q select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:.4rem .6rem;font:.92rem var(--mono)}
+  button{background:var(--accent);color:#160b24;border:0;border-radius:8px;padding:.65rem 1.4rem;font-weight:700;font-size:1rem;cursor:pointer;margin:1rem 0}
+  button:hover{filter:brightness(1.1)}
+  .bar{height:14px;background:var(--panel);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin:.6rem 0}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .5s}
+  .out{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:1rem 1.1rem;margin:.8rem 0;font-size:.95rem}
+  .out .head{font:700 1.05rem var(--mono)}
+  .v-whole{color:var(--good)} .v-mature{color:var(--good)} .v-forming{color:var(--warn)} .v-fragile{color:var(--bad)}
+  .lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:.8rem;margin-top:.8rem}
+  .lists div{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;font:.85rem var(--mono)}
+  .lists .t-missing{color:var(--bad)} .lists .t-weak{color:var(--warn)} .lists .t-strong{color:var(--good)}
+  .lists ul{list-style:none;margin-top:.3rem;color:var(--dim)}
+  .notes{margin-top:.8rem;color:var(--warn);font-size:.9rem}
+  .notes li{margin:.25rem 0 .25rem 1.1rem}
+  .thesis{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:1rem 1.2rem;margin:1.6rem 0;color:var(--dim)}
+  .thesis strong{color:var(--ink)}
+  footer{margin-top:3rem;padding-top:1.4rem;border-top:1px solid var(--line);color:var(--dim);font-size:.85rem}
+  footer a{color:var(--accent)}
+  .presets{display:flex;gap:.6rem;flex-wrap:wrap}
+  .presets button{background:var(--chip);color:var(--dim);border:1px solid var(--line);font-size:.82rem;font-weight:600;padding:.35rem .8rem;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Twelve Powers</h1>
+  <p class="sub">A completeness linter for anything you build. Answer twelve questions about a build, spec, or repo — honestly — and the missing powers become your next-build roadmap. Pure client-side: nothing you enter leaves this page.</p>
+</header>
+
+<div class="thesis">
+  <strong>How to read it:</strong> a raw script usually lights only output-and-a-trigger and scores near 20% — fragile by shape, not by insult. A mature build lights most of the twelve, and its few gaps are a precise to-do list. The linter never says "good" or "bad"; it names <strong>what is missing and which gap to close first</strong> — boundary first, always: an unbounded build is a liability before it is a product.
+</div>
+
+<h2>The twelve questions</h2>
+<div class="presets">
+  <button id="p-blank">reset</button>
+  <button id="p-script">example: a raw script</button>
+  <button id="p-mature">example: a mature build</button>
+</div>
+<div id="form"></div>
+<button id="go">lint it</button>
+
+<div class="out" id="out" hidden>
+  <div class="head" id="head"></div>
+  <div class="bar"><i id="fill"></i></div>
+  <div id="headline"></div>
+  <div class="lists">
+    <div><span class="t-missing">MISSING — build these</span><ul id="l-missing"></ul></div>
+    <div><span class="t-weak">WEAK — harden these</span><ul id="l-weak"></ul></div>
+    <div><span class="t-strong">STRONG — standing</span><ul id="l-strong"></ul></div>
+  </div>
+  <ul class="notes" id="notes"></ul>
+</div>
+
+<footer>
+  <p>MIT · <a href="https://github.com/sjgant80-hub/twelve-powers">source & mutation gate</a> — the scorer on this page is the gated <code>kernel.mjs</code> verbatim, injected at build and diffed in CI. Companion instrument: <a href="https://sjgant80-hub.github.io/structural-alignment/">structural-alignment</a> (capability containment lint).</p>
+</footer>
+</div>
+
+<script type="module">
+// ⟦KERNEL-BEGIN⟧ generated from kernel.mjs by make-page.mjs — do not edit here
+// twelve-powers · the completeness linter
+//
+// A linter not for syntax but for COMPLETENESS: score any build, spec, or repo against
+// twelve powers a whole system needs, and the MISSING powers become the next-build
+// roadmap. Pure and total — garbage in returns { ok:false, why } and never throws.
+
+const TWELVE = Object.freeze([
+  { power: 'RELATION',      question: 'Do its parts connect — interfaces, APIs, how the pieces talk to each other?' },
+  { power: 'STRUCTURE',     question: 'Is there a stable frame that holds — schema, architecture, the spine?' },
+  { power: 'MANIFESTATION', question: 'Does it output something real — a deliverable, not just internal logic?' },
+  { power: 'IGNITION',      question: 'Is there an entry point or trigger that starts it?' },
+  { power: 'CONTAINMENT',   question: 'Is there a boundary — scope, data limits, things it refuses to do?' },
+  { power: 'BALANCE',       question: 'Does it hold its opposites — edge cases, error handling, the two-sided?' },
+  { power: 'WISDOM',        question: 'Does it carry judgment — the why, the good call, not just rules?' },
+  { power: 'FLOW',          question: 'Does it move and adapt — state changes, the dynamic, no freezing?' },
+  { power: 'UNION',         question: 'Do the parts integrate into one, or sit bolted-on beside each other?' },
+  { power: 'WHOLENESS',     question: 'Is it self-complete — does it run without external crutches?' },
+  { power: 'LIFE',          question: 'Does it grow, learn, improve over time — a feedback loop, not static?' },
+  { power: 'REUNIFICATION', question: 'Does it gather to one coherent purpose, not scatter?' },
+]);
+
+// When more than one power is missing, which gap do you close FIRST? A pinned order,
+// containment-first: an unbounded build is a liability before it is a product; then the
+// powers that make it real, sovereign, one thing, and alive; then the rest.
+const CRITICALITY = Object.freeze([
+  'CONTAINMENT', 'MANIFESTATION', 'WHOLENESS', 'UNION', 'LIFE', 'IGNITION',
+  'STRUCTURE', 'RELATION', 'BALANCE', 'FLOW', 'WISDOM', 'REUNIFICATION',
+]);
+
+const STANCES = Object.freeze(['strong', 'weak', 'missing']);
+const NAMES = TWELVE.map((t) => t.power);
+
+/**
+ * lintTwelve(answers) — answers maps EVERY power to 'strong' | 'weak' | 'missing'.
+ * All twelve are required: an unanswered power is not a missing power, it is an
+ * unasked question, and a completeness read over eleven answers would itself be
+ * incomplete. Returns completeness %, the three lists, the headline next build,
+ * diagnostic notes, and a verdict.
+ */
+function lintTwelve(answers) {
+  if (typeof answers !== 'object') return { ok: false, why: 'lintTwelve reads an answers object: { "<POWER>": "strong"|"weak"|"missing" }' };
+  if (answers === null) return { ok: false, why: 'lintTwelve reads an answers object: { "<POWER>": "strong"|"weak"|"missing" }' };
+  if (Array.isArray(answers)) return { ok: false, why: 'lintTwelve reads an answers object: { "<POWER>": "strong"|"weak"|"missing" }' };
+  for (const k of Object.keys(answers)) {
+    if (!NAMES.includes(k)) return { ok: false, why: 'unknown power "' + k + '" — the twelve are fixed' };
+  }
+  for (const p of NAMES) {
+    if (answers[p] === undefined) return { ok: false, why: p + ' is unanswered — an unanswered power is not a missing power, it is an unasked question; answer all twelve' };
+    if (!STANCES.includes(answers[p])) return { ok: false, why: 'answer for ' + p + ' must be strong|weak|missing, got "' + String(answers[p]) + '"' };
+  }
+  const strong = NAMES.filter((p) => answers[p] === 'strong');
+  const weak = NAMES.filter((p) => answers[p] === 'weak');
+  const missing = NAMES.filter((p) => answers[p] === 'missing');
+  const completeness = Math.round(((strong.length + 0.5 * weak.length) / 12) * 100);
+
+  let headline;
+  if (missing.length > 0) {
+    const next = CRITICALITY.find((p) => missing.includes(p));
+    headline = 'build ' + next + ' next — it is the most critical missing power';
+  } else if (weak.length > 0) {
+    const next = CRITICALITY.find((p) => weak.includes(p));
+    headline = 'harden ' + next + ' next — nothing is missing, but it is the most critical weak power';
+  } else {
+    headline = 'the twelve are lit — nothing missing, nothing weak';
+  }
+
+  const notes = [];
+  if (missing.includes('CONTAINMENT')) notes.push('no CONTAINMENT: no boundary means liability and scope-creep — unsafe for anything with a money or legal door');
+  if (missing.includes('LIFE')) notes.push('no LIFE: static, will not improve — dead on arrival for anything meant to learn');
+  if (missing.includes('UNION')) notes.push('no UNION: bolted-on parts fragment under load');
+  if (missing.includes('WHOLENESS')) notes.push('no WHOLENESS: depends on crutches — not self-complete');
+  if (answers.MANIFESTATION === 'strong' && answers.IGNITION === 'strong' && missing.length >= 6) {
+    notes.push('the quick-hack shape: output and a trigger with little else — a script, not a system');
+  }
+
+  // Thresholds sit ON the reachable lattice (completeness is quantized to Math.round(k*100/24),
+  // k = strong*2 + weak): 75 and 42 are attainable scores, so each boundary is testable —
+  // a threshold no input can land on is a threshold no test can defend.
+  let verdict;
+  if (completeness === 100) verdict = 'whole';
+  else if (completeness >= 75) verdict = 'mature';
+  else if (completeness >= 42) verdict = 'forming';
+  else verdict = 'fragile';
+
+  return { ok: true, completeness, verdict, headline, missing, weak, strong, notes };
+}
+// ⟦KERNEL-END⟧
+
+const $ = (id) => document.getElementById(id);
+const form = $('form');
+for (const t of TWELVE) {
+  const row = document.createElement('div'); row.className = 'q';
+  const left = document.createElement('div');
+  const b = document.createElement('b'); b.textContent = t.power;
+  const p = document.createElement('p'); p.textContent = t.question;
+  left.append(b, p);
+  const s = document.createElement('select'); s.id = 'pw-' + t.power;
+  for (const o of ['strong', 'weak', 'missing']) { const e = document.createElement('option'); e.value = o; e.textContent = o; s.append(e); }
+  s.value = 'weak';
+  row.append(left, s); form.append(row);
+}
+const setAll = (fn) => { for (const t of TWELVE) $('pw-' + t.power).value = fn(t.power); };
+$('p-blank').addEventListener('click', () => setAll(() => 'weak'));
+$('p-script').addEventListener('click', () => setAll((p) => (p === 'MANIFESTATION' || p === 'IGNITION') ? 'strong' : 'missing'));
+$('p-mature').addEventListener('click', () => setAll((p) => (p === 'LIFE' || p === 'WISDOM') ? 'weak' : 'strong'));
+
+$('go').addEventListener('click', () => {
+  const answers = {};
+  for (const t of TWELVE) answers[t.power] = $('pw-' + t.power).value;
+  const r = lintTwelve(answers);
+  $('out').hidden = false;
+  if (!r.ok) { $('head').textContent = 'refused — ' + r.why; $('fill').style.width = '0'; return; }
+  $('head').innerHTML = 'completeness <span class="v-' + r.verdict + '">' + r.completeness + '%</span> · <span class="v-' + r.verdict + '">' + r.verdict + '</span>';
+  $('fill').style.width = r.completeness + '%';
+  $('headline').textContent = '→ ' + r.headline;
+  for (const k of ['missing', 'weak', 'strong']) {
+    const ul = $('l-' + k); ul.textContent = '';
+    for (const p of r[k]) { const li = document.createElement('li'); li.textContent = p; ul.append(li); }
+    if (r[k].length === 0) { const li = document.createElement('li'); li.textContent = '—'; ul.append(li); }
+  }
+  const notes = $('notes'); notes.textContent = '';
+  for (const n of r.notes) { const li = document.createElement('li'); li.textContent = n; notes.append(li); }
+});
+</script>
+</body>
+</html>
